@@ -1,0 +1,39 @@
+/* ==========================================================
+   Kerangka aplikasi (#app)
+   Wadah utama dan penyesuaian bingkai untuk tampilan HP (9:16) dan Laptop.
+   ========================================================== */
+
+#app {
+  --H: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  position: relative;
+  height: var(--H);
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  transform: translateZ(0);
+}
+
+#app section {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* ---------- Tampilan HP (rasio 9:16) ---------- */
+
+html[data-view=hp] #app {
+  width: min(100vw, calc(var(--H)*9/16));
+  margin: 0 auto;
+}
+
+@media (min-width: 600px) {
+  html[data-view=hp] body {
+    background: #0b1214;
+  }
+
+  html[data-view=hp] #app {
+    --H: calc(100dvh - 40px);
+    margin: 20px auto;
+    border-radius: 28px;
+    box-shadow: 0 0 0 9px #1b1f22, 0 18px 50px rgba(0, 0, 0, .45);
+  }
+}

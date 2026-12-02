@@ -1,0 +1,209 @@
+/* ==========================================================
+   Luxmeter UT383 BT
+   Adegan lampu, badan alat, tombol, LCD, dan kontrol geser.
+   ========================================================== */
+
+#lx-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .3));
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#lx-svg .lxb {
+  cursor: pointer;
+  outline: none;
+}
+
+#lx-svg .lxb:focus-visible rect {
+  stroke: #37c2cf;
+  stroke-width: 3;
+}
+
+#lx-svg .lxb.dn {
+  transform: translateY(1.5px);
+}
+
+#lx-svg .bt {
+  font: 700 11px Arial, Helvetica, sans-serif;
+  fill: #fff;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+#lx-svg .sg,
+#lx-svg .dp {
+  fill: #151a15;
+  opacity: .06;
+  transition: opacity .08s;
+}
+
+#lx-svg .sg.on,
+#lx-svg .dp.on {
+  opacity: 1;
+}
+
+#lx-svg .lxi {
+  fill: #151a15;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
+}
+
+#lx-bg {
+  fill: url(#lx-lcd);
+}
+
+#lx-svg.bl #lx-bg {
+  fill: url(#lx-lcdbl);
+}
+
+#lxv {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.lxbody {
+  flex: 1;
+  overflow: auto;
+  padding: 0 12px 28px;
+}
+
+.lxgrid {
+  display: grid;
+  gap: 16px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+@media (min-width: 820px) {
+  .lxgrid {
+    grid-template-columns: 1fr 320px;
+    align-items: start;
+  }
+}
+
+.lxcard {
+  background: var(--card);
+  border: 1.5px solid var(--bd);
+  border-radius: 14px;
+  padding: 10px;
+}
+
+#lx-sc {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+#lx-sens {
+  outline: none;
+}
+
+#lx-sens:focus-visible rect:first-child {
+  stroke: #37c2cf;
+  stroke-width: 2;
+}
+
+.lxsel {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.lxsel select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 2px;
+  border-radius: 8px;
+  border: 1.5px solid var(--bd);
+  background: var(--card);
+  color: var(--fg);
+}
+
+.lxrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin: 6px 0;
+}
+
+.lxrow span {
+  min-width: 9.5em;
+}
+
+.lxrow input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--ac);
+}
+
+.lxrow output {
+  font-family: "IBM Plex Mono", monospace;
+  min-width: 4.5em;
+  text-align: right;
+}
+
+.lxpre {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.lxmini {
+  margin: 6px 0;
+  font-size: 15px;
+}
+
+.lxmini b {
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--ac);
+}
+
+.lxr {
+  width: min(300px, 100%);
+  margin: 0 auto;
+}
+
+.lxleg {
+  font-size: 13px;
+  color: var(--mut);
+  padding-left: 18px;
+  margin: 12px 0 0;
+}
+
+#lxth {
+  font-size: 14px;
+  color: var(--mut);
+}
+
+/* ---------- Tampilan HP (rasio 9:16) ---------- */
+
+html[data-view=hp] .lxgrid {
+  grid-template-columns: 1fr !important;
+}
+
+/* ---------- Tampilan Laptop ---------- */
+
+html[data-view=lp] .lxgrid {
+  max-width: 1100px;
+  grid-template-columns: 1fr 360px;
+}
+
+html[data-view=lp] .lxr {
+  width: min(340px, 100%);
+}

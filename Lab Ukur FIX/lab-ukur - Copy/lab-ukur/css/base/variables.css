@@ -1,0 +1,44 @@
+/* ==========================================================
+   Variabel tema: warna terang & gelap
+   ========================================================== */
+
+:root {
+  /* Warna dasar (mode terang) */
+  --bg: #e8eef0;   /* latar halaman */
+  --fg: #13232b;   /* teks utama */
+  --mut: #51646d;  /* teks sekunder */
+  --card: #fff;    /* permukaan kartu/panel */
+  --ac: #0b7a86;   /* warna aksen */
+  --bd: #c5d3d8;   /* garis tepi */
+
+  /* Latar foto tim & kredit */
+  --bgr: 232,238,240;  /* RGB lapisan penutup foto */
+  --po: .62;           /* opasitas foto */
+  --cr: 60px;          /* tinggi footer kredit */
+}
+
+/* Mode gelap otomatis (mengikuti sistem), kecuali dipaksa terang */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --bg: #0e1719;
+    --fg: #e6f0f2;
+    --mut: #93a8af;
+    --card: #162326;
+    --bd: #27393e;
+    --ac: #37c2cf;
+    --bgr: 14,23,25;
+    --po: .46;
+  }
+}
+
+/* Mode gelap yang dipaksa lewat atribut data-theme="dark" */
+:root[data-theme=dark] {
+  --bg: #0e1719;
+  --fg: #e6f0f2;
+  --mut: #93a8af;
+  --card: #162326;
+  --bd: #27393e;
+  --ac: #37c2cf;
+  --bgr: 14,23,25;
+  --po: .46;
+}

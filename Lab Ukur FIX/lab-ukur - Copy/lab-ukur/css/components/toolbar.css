@@ -1,0 +1,16 @@
+/* ==========================================================
+   Toolbar atas (.mgtb)
+   Baris judul dengan tombol Kembali/Reset di Megger dan Luxmeter.
+   ========================================================== */
+
+.mgtb {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+}
+
+.mgtb b {
+  font-size: 15px;
+  margin-right: auto;
+}

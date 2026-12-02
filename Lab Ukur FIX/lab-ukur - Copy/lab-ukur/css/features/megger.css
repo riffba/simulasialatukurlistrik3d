@@ -1,0 +1,151 @@
+/* ==========================================================
+   Megger (insulation tester MY10)
+   Gaya SVG alat, jarum, klip kabel, dan kontrol.
+   ========================================================== */
+
+#mgv {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.mgst {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+}
+
+#mg-my10 {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#mg-needle {
+  transform-origin: 180px 210px;
+  transition: transform .7s cubic-bezier(.25, 1.6, .45, 1);
+}
+
+#mg-needle.drag {
+  transition: none;
+}
+
+#mg-face {
+  cursor: grab;
+}
+
+#mg-face.drag {
+  cursor: grabbing;
+}
+
+#mgv .sc {
+  font: 700 10.5px Arial, Helvetica, sans-serif;
+  fill: #1d1d1b;
+}
+
+#mgv .sv {
+  font: 700 8.5px Arial, Helvetica, sans-serif;
+  fill: #1d1d1b;
+}
+
+#mgv .tiny {
+  font: 600 5.6px Arial, Helvetica, sans-serif;
+  fill: #2a2a28;
+}
+
+#mg-btn {
+  cursor: pointer;
+  outline: none;
+}
+
+#mg-btn.down .cap {
+  transform: translateY(1.5px) scale(.96);
+  transform-origin: 128px 190px;
+}
+
+#mg-btn:focus-visible .ring {
+  stroke: var(--ac);
+  stroke-width: 3;
+}
+
+#mgv .clip {
+  cursor: grab;
+  outline: none;
+}
+
+#mgv .clip.drag,
+#mgv .hit.drag {
+  cursor: grabbing;
+}
+
+#mgv .clip:focus-visible .boot {
+  stroke: var(--ac);
+  stroke-width: 2.5;
+}
+
+#mgv .hit {
+  cursor: grab;
+  fill: none;
+  stroke: transparent;
+  stroke-width: 26;
+  stroke-linecap: round;
+}
+
+#mgv .jawU,
+#mgv .jawL {
+  transition: transform .16s ease-out;
+}
+
+#mgv .open .jawU {
+  transform: rotate(-16deg);
+}
+
+#mgv .open .jawL {
+  transform: rotate(16deg);
+}
+
+.mgrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.mgread {
+  font: 500 18px "IBM Plex Mono", monospace;
+  color: var(--ac);
+  min-width: 9.5em;
+}
+
+.mgrow input[type=range] {
+  flex: 1;
+  min-width: 140px;
+  max-width: 260px;
+  accent-color: var(--ac);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mg-needle,
+  #mgv .jawU,
+  #mgv .jawL {
+    transition: none;
+  }
+}
+
+#mg-info {
+  margin: 2px 0 6px;
+  font-weight: 600;
+  font-size: 15px;
+  min-height: 2.9em;
+}

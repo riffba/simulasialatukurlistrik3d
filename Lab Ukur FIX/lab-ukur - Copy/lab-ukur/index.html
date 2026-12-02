@@ -1,0 +1,801 @@
+<!doctype html>
+<!--
+  ==========================================================================
+  LabUkur 3D : Simulasi Alat Ukur Listrik          (berkas: index.html)
+  ==========================================================================
+
+  RINGKASAN UNTUK PRESENTASI
+  Satu halaman web (single page) berisi 8 simulator alat ukur listrik:
+    1. Multimeter analog       5. Multimeter digital
+    2. LCR meter               6. Power meter AC
+    3. Tang ampere             7. Megger (insulation tester)
+    4. Galvanometer            8. Luxmeter UT383 BT
+  Alat 1 sampai 6 digambar 3D dengan Three.js (WebGL). Alat 7 dan 8 digambar 2D dengan SVG.
+  Semuanya berjalan di browser: tanpa server, tanpa instalasi.
+
+  KONSEP UTAMA: SATU HALAMAN, EMPAT "LAYAR"
+  Semua layar ada di file ini. Hanya satu yang terlihat; sisanya diberi atribut `hidden`
+  (kata kunci HTML untuk menyembunyikan elemen):
+      #home   beranda: kartu pilihan alat
+      #simv   simulator 3D     (alat 1 sampai 6)
+      #mgv    Megger           (alat 7)
+      #lxv    Luxmeter         (alat 8)
+  Klik kartu di beranda: JS menyembunyikan #home dan membuka layar yang sesuai. Tombol
+  "Kembali" membalikkannya. Aturan [hidden] menjadi display:none (dengan !important) ada di
+  css/base/reset.css, jadi atribut hidden selalu berhasil menyembunyikan elemen.
+
+  ALUR PEMUATAN HALAMAN
+  1. Di <head>: font, CSS, lalu view-init.js (menentukan mode tampilan HP atau Laptop).
+  2. Di <body>: struktur HTML (isi file ini).
+  3. Di akhir <body>: Three.js, lalu skrip tiap fitur. Skrip ditaruh paling bawah agar semua
+     elemen HTML sudah ada ketika JS mencarinya (getElementById dan sejenisnya).
+
+  PETA FILE (nama folder menunjukkan tugasnya)
+      css/base/         variabel (warna dll) dan reset
+      css/layout/       kerangka halaman (app-shell)
+      css/components/   tombol, dock (panel kontrol bawah), toolbar
+      css/features/     gaya per fitur: home, simulator, megger, luxmeter, latar, kredit
+      js/view-init.js       tentukan mode tampilan awal (hp atau lp)
+      js/view-switcher.js   tombol pilih tampilan + simpan pilihan di localStorage
+      js/simulator.js       alat 1 sampai 6 (Three.js + solver rangkaian)
+      js/megger.js          alat 7
+      js/luxmeter.js        alat 8
+      assets/images/        logo dan gambar kartu (thumb-*.jpg)
+
+  CATATAN PENTING SAAT MENGUBAH HTML INI
+  Banyak id dan atribut data-* di bawah dibaca oleh JS (lihat tanda "JS:" pada tiap bagian).
+  Jika sebuah id diganti atau dihapus, fitur yang memakainya bisa berhenti bekerja.
+-->
+<html lang="id"><!-- lang="id": bahasa halaman = Indonesia (dipakai pembaca layar dan penerjemah otomatis) -->
+<head>
+  <!-- ENCODING UTF-8: agar simbol teknik (Ω, µ, ∞, ≥, °) tampil benar. -->
+  <meta charset="utf-8">
+  <!--
+    VIEWPORT (penting untuk HP).
+    width=device-width : lebar halaman mengikuti lebar layar perangkat.
+    initial-scale=1    : tanpa zoom awal.
+    viewport-fit=cover : halaman boleh memenuhi layar sampai ke area berponi (notch). Supaya
+                         isi tidak tertutup poni atau bilah sistem, css/base/reset.css memberi
+                         jarak dengan env(safe-area-inset-top / bottom).
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Judul pada tab browser. -->
+  <title>LabUkur 3D – Simulasi Alat Ukur Listrik</title>
+
+  <!--
+    FONT dari Google Fonts: IBM Plex Sans (tebal 400 dan 600) untuk teks, IBM Plex Mono
+    (tebal 500) untuk teks berspasi tetap. display=swap: teks langsung tampil dengan font
+    cadangan, lalu berganti begitu font selesai diunduh (tidak ada layar kosong).
+  -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap">
+
+  <!--
+    CSS: URUTAN PENTING. Aturan yang dimuat belakangan menimpa aturan sebelumnya (cascade),
+    jadi disusun dari yang paling umum ke yang paling khusus:
+    dasar → layout → komponen → fitur.
+  -->
+  <!-- 1. DASAR: variabel CSS (di antaranya warna latar bg dan teks fg yang dipakai reset.css), lalu reset. -->
+  <link rel="stylesheet" href="css/base/variables.css">
+  <link rel="stylesheet" href="css/base/reset.css">
+  <!-- 2. LAYOUT: kerangka halaman (#app). -->
+  <link rel="stylesheet" href="css/layout/app-shell.css">
+  <!-- 3. KOMPONEN yang dipakai ulang: tombol, dock (panel bawah), toolbar. -->
+  <link rel="stylesheet" href="css/components/buttons.css">
+  <link rel="stylesheet" href="css/components/dock.css">
+  <link rel="stylesheet" href="css/components/toolbar.css">
+  <!-- 4. FITUR: gaya khusus tiap layar. -->
+  <link rel="stylesheet" href="css/features/home.css">
+  <link rel="stylesheet" href="css/features/simulator.css">
+  <link rel="stylesheet" href="css/features/megger.css">
+  <link rel="stylesheet" href="css/features/luxmeter.css">
+  <link rel="stylesheet" href="css/features/background.css">
+  <link rel="stylesheet" href="css/features/credit.css">
+
+  <!--
+    view-init.js: JS PERTAMA, sengaja di <head> dan tanpa defer, supaya jalan sebelum halaman
+    digambar. Ia memasang atribut data-view ("hp" atau "lp") pada elemen <html>, sehingga
+    tampilan benar sejak awal dan tidak berkedip. Urutan keputusan: (1) pilihan yang tersimpan
+    di localStorage; (2) jika tidak ada, lebar layar 820 px atau kurang (atau layar sentuh
+    1100 px atau kurang) dianggap HP, selain itu Laptop. JS: view-init.js
+  -->
+  <script src="js/view-init.js"></script>
+</head>
+<body>
+  <!-- #app: pembungkus seluruh aplikasi; semua layar ada di dalamnya. -->
+  <div id="app">
+    <!--
+      LATAR FOTO TIM: murni dekoratif dan tidak interaktif. aria-hidden="true" membuat pembaca
+      layar melewatinya. Isinya: tiga elemen <i> kosong sebagai bingkai foto (gambarnya diatur CSS,
+      css/features/background.css) dan satu lapisan .sc di atasnya.
+    -->
+    <div id="bg" aria-hidden="true">
+      <div class="ph"><i></i><i></i><i></i></div>
+      <div class="sc"></div>
+    </div>
+
+    <!--
+      ==================== LAYAR 1: BERANDA (#home) ====================
+      Berisi logo, pemilih tampilan, judul, dan kartu pilihan alat ukur. Layar pertama yang tampil.
+      JS yang menyembunyikan dan menampilkannya: simulator.js, megger.js, luxmeter.js (properti hidden).
+    -->
+    <main id="home">
+      <header class="brand">
+        <!-- Logo program studi. Atribut alt = teks pengganti untuk pembaca layar atau saat gambar gagal dimuat. -->
+        <div class="logo">
+          <img src="assets/images/logo-tre.jpg" alt="Logo Program Studi Teknologi Rekayasa Elektro, Sekolah Vokasi Universitas Gadjah Mada">
+        </div>
+        <!--
+          PEMILIH TAMPILAN HP / LAPTOP. Atribut data-vw dibaca view-switcher.js: saat diklik,
+          pilihan disimpan di localStorage (kunci "lab-view") dan atribut data-view pada <html>
+          diubah, lalu CSS menyesuaikan tata letak. JS menandai tombol aktif dengan kelas "on"
+          dan atribut aria-pressed. JS: view-switcher.js
+        -->
+        <div class="vsw" role="group" aria-label="Pilih tampilan">
+          <span>Tampilan:</span>
+          <button class="s" data-vw="hp">📱 HP (9:16)</button>
+          <button class="s" data-vw="lp">💻 Laptop</button>
+        </div>
+      </header>
+      <h1>Simulasi 3D alat ukur listrik</h1>
+      <p class="lead">Putar kamera, putar selektor, tarik probe ke kaki komponen, lalu baca jarum atau layar seperti di meja praktikum.</p>
+
+      <!--
+        KARTU PILIHAN ALAT (8 kartu). Atribut data-m = kode alat yang dibaca simulator.js
+        saat kartu diklik:
+           mm, lcr, cl, gv, dm, pm → membuka simulator 3D (#simv); kodenya dipetakan ke fungsi
+                                     buildMM, buildLCR, buildCL, buildGV, buildDM, buildPM
+           mg → openMegger()  di megger.js   (membuka #mgv)
+           lx → openLux()     di luxmeter.js (membuka #lxv)
+        loading="lazy": gambar kartu baru diunduh saat hampir terlihat (hemat kuota dan lebih cepat).
+      -->
+      <div class="cards">
+        <!-- Kartu 1: Multimeter analog -->
+        <button class="card" data-m="mm">
+          <img class="thumb" src="assets/images/thumb-mm.jpg" alt="Multimeter analog" loading="lazy">
+          <div><h2>Multimeter analog</h2><p>Volt DC, volt AC, dan ohm dengan kalibrasi nol.</p></div>
+        </button>
+        <!-- Kartu 2: LCR meter -->
+        <button class="card" data-m="lcr">
+          <img class="thumb" src="assets/images/thumb-lcr.jpg" alt="LCR meter" loading="lazy">
+          <div><h2>LCR meter</h2><p>Ukur resistor, kapasitor, dan induktor pada tiga frekuensi.</p></div>
+        </button>
+        <!-- Kartu 3: Tang ampere -->
+        <button class="card" data-m="cl">
+          <img class="thumb" src="assets/images/thumb-cl.jpg" alt="Tang ampere" loading="lazy">
+          <div><h2>Tang ampere</h2><p>Jepit kabel fasa atau netral untuk membaca arus beban.</p></div>
+        </button>
+        <!-- Kartu 4: Galvanometer -->
+        <button class="card" data-m="gv">
+          <img class="thumb" src="assets/images/thumb-gv.jpg" alt="Galvanometer" loading="lazy">
+          <div>
+            <h2>Galvanometer</h2>
+            <p>Arus kecil dari sel dan baterai, dengan terminal G0, G1, dan knob nol.</p>
+          </div>
+        </button>
+        <!-- Kartu 5: Multimeter digital -->
+        <button class="card" data-m="dm">
+          <img class="thumb" src="assets/images/thumb-dm.jpg" alt="Multimeter digital" loading="lazy">
+          <div>
+            <h2>Multimeter digital</h2>
+            <p>Volt, ohm, kapasitansi, arus, dan suhu dengan layar tujuh segmen.</p>
+          </div>
+        </button>
+        <!-- Kartu 6: Power meter AC -->
+        <button class="card" data-m="pm">
+          <img class="thumb" src="assets/images/thumb-pm.jpg" alt="Power meter AC" loading="lazy">
+          <div>
+            <h2>Power meter AC</h2>
+            <p>Ukur V, A, W, PF, kWh, dan Hz pada lampu, kipas, setrika, dan alat rumah lain.</p>
+          </div>
+        </button>
+        <!-- Kartu 7: Megger (layar SVG tersendiri, #mgv) -->
+        <button class="card" data-m="mg">
+          <img class="thumb" src="assets/images/thumb-mg.jpg" alt="Megger (insulation tester)" loading="lazy">
+          <div>
+            <h2>Megger (insulation tester)</h2>
+            <p>Ukur tahanan isolasi dalam MΩ dengan kabel LINE dan EARTH, serta cek baterai.</p>
+          </div>
+        </button>
+        <!-- Kartu 8: Luxmeter (layar SVG tersendiri, #lxv) -->
+        <button class="card" data-m="lx">
+          <img class="thumb" src="assets/images/thumb-lx.jpg" alt="Luxmeter UT383 BT" loading="lazy">
+          <div>
+            <h2>Luxmeter (UT383 BT)</h2>
+            <p>Ukur intensitas cahaya (lux / fc) dari kombinasi lampu LED, CFL, dan pijar.</p>
+          </div>
+        </button>
+      </div>
+      <!-- Petunjuk kontrol umum (kamera 3D). -->
+      <p class="foot">Seret ruang kosong untuk memutar kamera, cubit atau gulir untuk zoom. Ketuk selektor untuk berpindah posisi, atau seret ke kiri dan kanan.</p>
+    </main>
+
+    <!-- KREDIT TIM: tampil di bawah beranda. -->
+    <footer class="credit">
+      <div class="cr1">By : <b>Tsaqif, Arif, Bintang, Fadly</b></div>
+      <div class="cr2">Mahasiswa Teknologi Rekayasa Elektro UGM Angkatan 2026</div>
+    </footer>
+
+    <!--
+      ==================== LAYAR 2: SIMULATOR 3D (#simv) ====================
+      Dipakai bersama oleh 6 alat: Multimeter analog, LCR meter, Tang ampere, Galvanometer,
+      Multimeter digital, dan Power meter AC. Awalnya hidden; dibuka oleh open(kode) di simulator.js.
+      Isi layar (alat, komponen, judul, petunjuk) dibuat ulang oleh JS tiap kali alat dipilih,
+      jadi HTML-nya cukup berupa "wadah" kosong.
+    -->
+    <section id="simv" hidden>
+      <!-- #stage: area kanvas 3D. Ukurannya dibaca JS untuk mengatur resolusi dan aspek kamera. -->
+      <div id="stage">
+        <!--
+          #c = kanvas WebGL tempat Three.js menggambar adegan 3D. Semua interaksi (putar kamera,
+          seret probe dan komponen, ketuk selektor, cubit untuk zoom) ditangkap dari kanvas ini
+          lewat event pointer. JS: simulator.js
+        -->
+        <canvas id="c"></canvas>
+        <!--
+          TOOLBAR di atas kanvas. JS: simulator.js
+            #back     kembali ke beranda
+            #ttl      judul alat (diisi JS)
+            data-v    pilihan kamera: "3" = sudut 3D, "t" = tampak atas, "f" = tampak depan
+            #wb       mode Kabel: ketuk dua kaki komponen untuk menyambungkannya
+            #rst      reset: bangun ulang alat dari awal
+        -->
+        <div class="tb">
+          <button class="s" id="back">← Kembali</button>
+          <b id="ttl"></b>
+          <button class="s" data-v="3">3D</button>
+          <button class="s" data-v="t">Atas</button>
+          <button class="s" data-v="f">Depan</button>
+          <button class="s" id="wb">Kabel</button>
+          <button class="s" id="rst">Reset</button>
+        </div>
+        <!--
+          Bilah "Dipilih": muncul hanya jika ada komponen atau kabel yang dipilih (hidden dibuka
+          JS). #seln menampilkan namanya, #del menghapusnya (fungsi delSel di simulator.js).
+          Elemen sengaja dirapatkan tanpa spasi.
+        -->
+        <div id="selc" hidden><span id="seln"></span><button class="s" id="del">Hapus</button></div>
+      </div>
+      <!--
+        DOCK: panel kontrol di bawah kanvas. Semua isinya diisi JS. JS: simulator.js
+          #pal    palet komponen: tombol "+ komponen" dibuat JS sesuai alat yang aktif
+          #msg    pesan status / umpan balik (mis. "Probe terhubung singkat", "Polaritas terbalik")
+          #steps  daftar langkah petunjuk (isi <li> dibuat JS)
+          #cb     kotak centang untuk menampilkan nilai sebenarnya (kunci jawaban)
+          #val    nilai sebenarnya; hidden sampai kotak #cb dicentang
+          #ex     kontrol tambahan khusus alat tertentu (mis. pilihan beban pada Tang ampere)
+      -->
+      <div class="dock">
+        <div id="pal"></div>
+        <p id="msg"></p>
+        <details>
+          <summary>Petunjuk dan nilai</summary>
+          <ol id="steps"></ol>
+          <label><input type="checkbox" id="cb"> Tampilkan nilai sebenarnya</label>
+          <p id="val" hidden></p>
+          <div id="ex"></div>
+        </details>
+      </div>
+    </section>
+
+    <!--
+      ==================== LAYAR 3: MEGGER (#mgv) ====================
+      Insulation tester analog MY10, digambar 2D dengan SVG. Dibuka oleh openMegger() di
+      megger.js; tombol "Kembali" mengembalikan ke #home. JS: megger.js
+    -->
+    <section id="mgv" hidden>
+      <!-- Toolbar atas: Kembali (#mgBack), judul, Reset (#mgReset). -->
+      <div class="mgtb">
+        <button class="s" id="mgBack">← Kembali</button>
+        <b>Megger (insulation tester)</b>
+        <button class="s" id="mgReset">Reset</button>
+      </div>
+      <div class="mgst">
+        <!--
+          GAMBAR ALAT (SVG): gambar vektor, tajam di ukuran berapa pun.
+          viewBox="-240 0 600 560" = "jendela kamera" pada kanvas gambar. Nilai x mulai dari -240
+          agar kabel LINE dan EARTH di sisi kiri alat ikut terlihat. Batas gerak klip di
+          megger.js (x dari -228 sampai 348, y dari 16 sampai 548) cocok dengan viewBox ini.
+          role="group" + aria-label menjelaskan gambar ini kepada pembaca layar (aksesibilitas).
+        -->
+        <svg id="mg-my10" viewBox="-240 0 600 560" role="group" aria-label="Insulation tester analog MY10 dengan kabel LINE (merah) dan EARTH (hitam) di sisi kiri">
+
+          <!--
+            DEFINISI (defs): bahan yang dipakai berulang oleh gambar di bawah. Isi defs tidak
+            digambar langsung, hanya dipanggil lewat url(#id). Terdiri dari gradien warna (efek 3D),
+            clipPath (potongan) dan filter bayangan.
+          -->
+          <defs>
+
+            <!-- Gradien warna: mg-body (bodi abu-abu), mg-faceGrad (muka meter krem), mg-yel (penutup kuning). -->
+            <linearGradient id="mg-body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#4b4d50"/>
+              <stop offset=".5" stop-color="#37393c"/>
+              <stop offset="1" stop-color="#27282a"/>
+            </linearGradient>
+            <linearGradient id="mg-faceGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#f7f4e6"/>
+              <stop offset="1" stop-color="#e6e1cb"/>
+            </linearGradient>
+            <linearGradient id="mg-yel" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffc928"/>
+              <stop offset="1" stop-color="#e0a210"/>
+            </linearGradient>
+
+            <!-- clipPath mg-wclip = potongan berbentuk jendela meter. Skala dan jarum hanya terlihat
+                 di dalamnya, seperti di alat asli. Dipanggil oleh clip-path="url(#mg-wclip)" di bawah. -->
+            <clipPath id="mg-wclip">
+              <rect x="60" y="38" width="240" height="128" rx="5"/>
+            </clipPath>
+
+            <!-- mg-metal: efek logam mengkilap pada lubang terminal. -->
+            <linearGradient id="mg-metal" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#f7f9fb"/>
+              <stop offset=".35" stop-color="#b3b9bf"/>
+              <stop offset=".6" stop-color="#e4e7ea"/>
+              <stop offset="1" stop-color="#868d94"/>
+            </linearGradient>
+
+            <!-- mg-bootRed dan mg-bootBlack: warna sarung klip kabel LINE (merah) dan EARTH (hitam).
+                 Dipakai oleh megger.js saat menggambar klip. JS: megger.js -->
+            <linearGradient id="mg-bootRed" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ff7468"/>
+              <stop offset=".45" stop-color="#e0261d"/>
+              <stop offset="1" stop-color="#9c130d"/>
+            </linearGradient>
+            <linearGradient id="mg-bootBlack" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#606066"/>
+              <stop offset=".45" stop-color="#2a2a2f"/>
+              <stop offset="1" stop-color="#09090a"/>
+            </linearGradient>
+
+            <!-- Filter bayangan: mg-lsh untuk kabel (dipakai megger.js), mg-sh untuk bodi alat
+                 (dipakai pada persegi bodi di bawah). -->
+            <filter id="mg-lsh" x="-10%" y="-10%" width="120%" height="130%">
+              <feDropShadow dx="2" dy="5" stdDeviation="3.5" flood-color="#000" flood-opacity=".28"/>
+            </filter>
+            <filter id="mg-sh" x="-5%" y="-5%" width="110%" height="115%">
+              <feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity=".35"/>
+            </filter>
+          </defs>
+
+          <!--
+            BODI ALAT. Di sisi kiri ada dua terminal tempat kabel dicolok:
+            EARTH (hitam, atas) dan LINE (merah, bawah). Lalu badan abu-abu alat.
+          -->
+          <rect x="165" y="12" width="50" height="16" rx="4" fill="#2b2c2e"/>
+          <rect x="0" y="58" width="26" height="108" rx="5" fill="#2b2c2e" stroke="#1b1c1d" stroke-width="1.5"/>
+          <g font-family="Arial,sans-serif" font-size="6" font-weight="800" fill="#f2f2ef" text-anchor="middle">
+            <text x="13" y="72">EARTH</text>
+            <text x="13" y="124">LINE</text>
+          </g>
+          <g>
+            <circle cx="13" cy="84" r="8.5" fill="#0b0b0c"/>
+            <circle cx="13" cy="84" r="6" fill="url(#mg-metal)" stroke="#555a60" stroke-width=".8"/>
+            <circle cx="13" cy="84" r="2.4" fill="#1b1c1d"/>
+          </g>
+          <g>
+            <circle cx="13" cy="136" r="8.5" fill="#c71f1f"/>
+            <circle cx="13" cy="136" r="6" fill="url(#mg-metal)" stroke="#555a60" stroke-width=".8"/>
+            <circle cx="13" cy="136" r="2.4" fill="#1b1c1d"/>
+          </g>
+          <rect x="334" y="68" width="12" height="44" rx="3" fill="#2b2c2e"/>
+          <rect x="170" y="268" width="22" height="16" rx="3" fill="#2b2c2e"/>
+          <rect x="24" y="24" width="312" height="246" rx="14" fill="url(#mg-body)" stroke="#1b1c1d" stroke-width="2" filter="url(#mg-sh)"/>
+          <rect x="28" y="28" width="304" height="238" rx="11" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="2"/>
+
+          <!--
+            JENDELA METER: bingkai gelap lalu muka krem. Di dalamnya (dipotong clipPath) ada:
+            skala, satuan MΩ, jarum, dan kilap kaca.
+          -->
+          <rect x="56" y="34" width="248" height="136" rx="7" fill="#1f2022"/>
+          <rect x="60" y="38" width="240" height="128" rx="5" fill="url(#mg-faceGrad)"/>
+          <g clip-path="url(#mg-wclip)">
+
+            <!--
+              #mg-scales KOSONG di HTML. megger.js menggambar garis skala dan angka (dari ∞ sampai 0)
+              ke dalamnya. Posisi tiap angka dihitung dari nilai MΩ → posisi jarum (peta logaritmik).
+              JS: megger.js
+            -->
+            <g id="mg-scales"></g>
+            <text x="180" y="143" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="25" font-weight="700" fill="#1d1d1b">MΩ</text>
+            <text x="68" y="52" class="tiny">500V/1000MΩ</text>
+            <text x="292" y="52" class="tiny" text-anchor="end">ACCURACY ±1.5%</text>
+            <text x="68" y="161" class="tiny">INSULATION RESISTANCE</text>
+
+            <!--
+              JARUM PENUNJUK: segitiga merah plus bayangan tipis. Diputar dengan CSS transform: rotate().
+              Sudut awal -44 derajat = posisi "tak hingga" (paling kiri). Pusat putar di (180, 210).
+              Sudut dihitung megger.js dari nilai MΩ: skala dimulai pada -43,2 derajat dengan rentang
+              86,4 derajat, dan skalanya logaritmik (nilai kecil lebih renggang). JS: megger.js
+            -->
+            <g id="mg-needle" style="transform:rotate(-44deg)">
+              <path d="M178.6,214 L180,64 L181.4,214 Z" fill="#000" opacity=".25" transform="translate(2 3)"/>
+              <path d="M178.4,222 L180,64 L181.6,222 Z" fill="#d3281e"/>
+            </g>
+
+            <!-- KILAP KACA: pantulan putih transparan. pointer-events="none" agar tidak menghalangi klik atau seret. -->
+            <path d="M60,38 H300 V70 Q180,50 60,92 Z" fill="#fff" opacity=".12" pointer-events="none"/>
+
+            <!--
+              AREA SENTUH TRANSPARAN di atas skala. Menangkap klik atau seret; megger.js mengubah posisi
+              pointer menjadi sudut lalu memutar jarum secara manual. JS: megger.js
+            -->
+            <rect id="mg-face" x="60" y="38" width="240" height="128" fill="transparent"/>
+          </g>
+
+          <!-- LABEL DEPAN: nama model MY10 dan jenis alat (INSULATION TESTER). -->
+          <text x="38" y="195" font-family="Arial,sans-serif" font-size="15" font-weight="800" font-style="italic" fill="#f2f2ef">MY10</text>
+          <text x="38" y="205" font-family="Arial,sans-serif" font-size="5.5" font-weight="700" letter-spacing=".4" fill="#f2f2ef">INSULATION TESTER</text>
+
+          <!--
+            TOMBOL BATT CHECK: ditahan untuk mengecek baterai. Saat ditahan jarum naik ke pita BATT
+            (sekitar 17 derajat), saat dilepas kembali ke posisi semula. JS: megger.js
+            Aksesibilitas: tabindex="0" (bisa difokus dengan keyboard), role="button", dan aria-label.
+          -->
+          <g id="mg-btn" tabindex="0" role="button" aria-label="BATT CHECK (tahan untuk cek baterai)">
+            <circle class="ring" cx="128" cy="190" r="15" fill="#e0a210" stroke="#caa016" stroke-width="2"/>
+            <g class="cap">
+              <circle cx="128" cy="190" r="12" fill="#222325" stroke="#0e0e0f" stroke-width="1"/>
+              <text x="128" y="189" text-anchor="middle" font-family="Arial,sans-serif" font-size="5.6" font-weight="800" fill="#f4d34a">BATT</text>
+              <text x="128" y="196" text-anchor="middle" font-family="Arial,sans-serif" font-size="5.6" font-weight="800" fill="#f4d34a">CHECK</text>
+            </g>
+          </g>
+
+          <!-- ALARM: hiasan label dan lampu alarm (tidak interaktif). -->
+          <text x="304" y="189" text-anchor="end" font-family="Arial,sans-serif" font-size="7" font-weight="800" letter-spacing=".5" fill="#f2f2ef">ALARM</text>
+          <ellipse cx="298" cy="197" rx="7" ry="2.8" fill="#6a6c6f" stroke="#1b1c1d" stroke-width=".8"/>
+
+          <!-- PENUTUP KUNING: tutup kompartemen baterai (hiasan, garis alur memberi kesan karet). -->
+          <rect x="34" y="212" width="80" height="38" rx="4" fill="url(#mg-yel)" stroke="#a97806" stroke-width="1.5"/>
+          <g stroke="#a97806" stroke-opacity=".55" stroke-width="1.2">
+            <path d="M44,218 V244 M52,218 V244 M60,218 V244 M68,218 V244 M76,218 V244 M84,218 V244 M92,218 V244 M100,218 V244"/>
+          </g>
+          <path d="M34,216 Q34,212 38,212 H110" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.5"/>
+
+          <!-- Segitiga peringatan, sekrup, dan merek (hiasan). -->
+          <path d="M124,244 L132,229 L140,244 Z" fill="none" stroke="#f3c823" stroke-width="2" stroke-linejoin="round"/>
+          <text x="132" y="242" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" font-weight="800" fill="#f3c823">!</text>
+          <circle cx="180" cy="222" r="6" fill="#1f2022" stroke="#5a5c5f" stroke-width="1.2"/>
+          <path d="M177,222 h6" stroke="#5a5c5f" stroke-width="1.2"/>
+          <text x="40" y="264" font-family="Arial,sans-serif" font-size="8.5" font-weight="700" fill="#f2f2ef" letter-spacing=".6">YOKOGAWA</text>
+          <path d="M95,260 l3.5,4 l-3.5,4 l-3.5,-4 Z" fill="#f2f2ef"/>
+
+          <!--
+            #mg-bench KOSONG di HTML. megger.js menggambar di sini: sampel uji (setrika, rice cooker,
+            atau motor) lengkap dengan terminal L, N, E, serta kabel LINE dan EARTH beserta klipnya.
+            JS: megger.js
+          -->
+          <g id="mg-bench"></g>
+        </svg>
+      </div>
+      <!--
+        DOCK MEGGER: kontrol di bawah gambar alat. JS: megger.js
+          #mg-read    pembacaan besar dalam MΩ. aria-live="polite": pembaca layar
+                      mengumumkan perubahan nilai tanpa memotong ucapan yang sedang berjalan.
+          #mg-slide   slider posisi jarum manual (0 sampai 1000 = seluruh rentang skala,
+                      dari ∞ di kiri sampai 0 di kanan). Digeser: jarum ikut; jarum digerakkan:
+                      slider ikut.
+          data-sm     pilihan sampel yang diukur: iron (setrika), cooker (rice cooker),
+                      motor (motor induksi 1 fasa). Tahanan isolasi tiap sampel beda.
+          data-cd     kondisi sampel: baik, lembap, bocor, acak. Mode "acak" memilih kondisi
+                      secara random supaya mahasiswa berlatih menebak.
+          Kelas "on" menandai tombol terpilih (dipasang JS).
+          #mg-info    pesan hasil: terminal mana yang dijepit, nilai MΩ, dan kesimpulan
+                      kondisi isolasi (patokan praktikum: 1 MΩ atau lebih dianggap layak).
+      -->
+      <div class="dock">
+        <div class="mgrow">
+          <span class="mgread" id="mg-read" aria-live="polite">∞ MΩ</span>
+          <label>Posisi jarum <input id="mg-slide" type="range" min="0" max="1000" value="0" aria-label="Posisi jarum"></label>
+        </div>
+        <div class="mgrow" role="group" aria-label="Sampel yang diukur">
+          <span>Sampel:</span>
+          <button class="s on" data-sm="iron">Setrika</button>
+          <button class="s" data-sm="cooker">Rice cooker</button>
+          <button class="s" data-sm="motor">Motor induksi 1 fasa</button>
+        </div>
+        <div class="mgrow" role="group" aria-label="Kondisi sampel">
+          <span>Kondisi:</span>
+          <button class="s on" data-cd="baik">Baik</button>
+          <button class="s" data-cd="lembap">Lembap</button>
+          <button class="s" data-cd="bocor">Bocor</button>
+          <button class="s" data-cd="acak">Acak (tebak)</button>
+        </div>
+        <p id="mg-info"></p>
+        <!-- Petunjuk penggunaan (tampil saat dibuka, memakai elemen <details> bawaan HTML). -->
+        <details>
+          <summary>Petunjuk</summary>
+          <ol>
+            <li>Seret klip kabel LINE (merah) atau EARTH (hitam) untuk memindahkannya. Klik klip untuk membuka atau menutup rahangnya.</li>
+            <li>Pertemukan kedua klip: rangkaian terhubung singkat dan jarum menunjuk 0 MΩ. Lepaskan klip: jarum kembali ke ∞.</li>
+            <li>Tahan tombol BATT CHECK untuk mengecek baterai. Jarum naik ke pita BATT dan kembali saat dilepas.</li>
+            <li>Seret di area skala, atau geser slider, untuk memutar jarum secara manual.</li>
+            <li>Pilih sampel (setrika, rice cooker, atau motor induksi 1 fasa), lalu dekatkan klip LINE dan EARTH ke terminal L, N, atau E. Klip menempel otomatis di terminal. Pastikan alat sudah dilepas dari stop kontak sebelum uji isolasi.</li>
+            <li>L ke N: kontinuitas elemen atau belitan (jarum 0 MΩ). L ke E atau N ke E: tahanan isolasi terhadap bodi. Patokan praktikum: ≥ 1 MΩ dianggap layak. Ini patokan umum, bukan standar resmi. Pakai Acak untuk berlatih menebak kondisi sampel.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+
+    <!--
+      ==================== LAYAR 4: LUXMETER (#lxv) ====================
+      Simulasi pengukuran cahaya, digambar 2D dengan SVG. Dibuka oleh openLux() di luxmeter.js.
+      Dua kolom: KIRI = adegan 4 lampu + pengaturan (.lxcard), KANAN = gambar alat (.lxr).
+      Alur data: lampu dan posisi sensor → luxmeter.js menghitung iluminansi teoritis (lux) →
+      nilai dikirim ke alat → alat menampilkannya di LCD (dengan fluktuasi kecil seperti sensor nyata).
+      JS: luxmeter.js
+    -->
+    <section id="lxv" hidden>
+      <!-- Toolbar atas: Kembali (#lxBack), judul, Reset (#lxReset). -->
+      <div class="mgtb">
+        <button class="s" id="lxBack">← Kembali</button>
+        <b>Luxmeter UT383 BT</b>
+        <button class="s" id="lxReset">Reset</button>
+      </div>
+      <div class="lxbody">
+        <div class="lxgrid">
+          <!-- KOLOM KIRI: adegan lampu dan pengaturannya. -->
+          <div class="lxcard">
+            <!--
+              ADEGAN (SVG 360x270): empat lampu menggantung di atas meja. Sensor luxmeter (kecil, merah)
+              bisa digeser kiri-kanan. Cahaya dari tiap lampu dihitung ke posisi sensor oleh luxmeter.js.
+            -->
+            <svg id="lx-sc" viewBox="0 0 360 270" role="img" aria-label="Empat lampu menggantung di atas meja. Seret luxmeter ke kiri atau kanan.">
+              <defs>
+
+                <!-- Gradien radial kuning: efek cahaya (glow) yang melingkari lampu menyala. -->
+                <radialGradient id="lx-gl">
+                  <stop offset="0" stop-color="#ffe8a6"/>
+                  <stop offset="1" stop-color="#ffe8a6" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+
+              <!-- Latar gelap adegan. -->
+              <rect width="360" height="270" fill="#10161a"/>
+
+              <!-- Langit-langit: kabel lampu bergantung dari strip ini. -->
+              <rect width="360" height="8" fill="#3a464d"/>
+
+              <!--
+                #lx-dyn: grup DINAMIS. luxmeter.js menulis ulang isinya tiap ada perubahan: kabel, lampu
+                (warna sesuai jenis), cahaya (glow), garis sinar putus-putus ke sensor, dan label watt.
+                JS: luxmeter.js
+              -->
+              <g id="lx-dyn"></g>
+
+              <!-- Meja: strip bawah tempat sensor berdiri. -->
+              <rect y="250" width="360" height="20" fill="#2a3238"/>
+
+              <!--
+                #lx-tk: garis-garis penggaris di meja, dibuat luxmeter.js. Ada 13 tanda, tiap 0,1 m dari
+                -0,6 m sampai +0,6 m; tanda lebih panjang pada 0 dan ±0,5 m. Skala: 1 meter = 266 satuan SVG.
+              -->
+              <g id="lx-tk" stroke="#93a8af"></g>
+
+              <!-- Label penggaris: -0,5 m di x=47, 0 di x=180, +0,5 m di x=313 (jarak 133 satuan = 0,5 m). -->
+              <g font-family="Arial,sans-serif" font-size="8" fill="#93a8af" text-anchor="middle">
+                <text x="47" y="266">-0,5 m</text>
+                <text x="180" y="266">0</text>
+                <text x="313" y="266">+0,5 m</text>
+              </g>
+
+              <!--
+                SENSOR YANG BISA DIGESER. role="slider" + tabindex="0": bisa digeser dengan panah kiri/kanan
+                (langkah 0,02 m) atau diseret dengan mouse/sentuhan. Posisi dibatasi -0,6 m sampai +0,6 m.
+                Persegi transparan (48x60) hanya memperbesar area sentuh. JS: luxmeter.js
+              -->
+              <g id="lx-sens" tabindex="0" role="slider" aria-label="Posisi luxmeter, geser dengan panah kiri dan kanan" style="cursor:grab">
+                <rect x="-24" y="190" width="48" height="60" fill="transparent"/>
+                <rect x="-3" y="207" width="6" height="7" fill="#aab3b9"/>
+                <rect x="-11" y="212" width="22" height="38" rx="6" fill="#d31b14"/>
+                <rect x="-7" y="218" width="14" height="9" fill="#c9d3c4"/>
+                <ellipse cx="0" cy="204" rx="13" ry="9" fill="#1b1b1d"/>
+                <ellipse cx="0" cy="203" rx="9" ry="6" fill="#f4f4ef"/>
+              </g>
+            </svg>
+            <!--
+              #lx-sel: empat kotak pilihan lampu (satu per lampu), dibuat JS. Pilihan tiap lampu:
+              Mati, LED (3 sampai 18 W), CFL (5 sampai 20 W), atau Pijar (15 sampai 60 W).
+            -->
+            <div class="lxsel" id="lx-sel"></div>
+            <!--
+              Ringkasan: #lxmini = angka seperti yang terbaca di alat; #lxtw = total daya (W) dan
+              total fluks cahaya (lumen) dari semua lampu yang menyala.
+            -->
+            <p class="lxmini">Terbaca di alat: <b id="lxmini">-</b> · Total <span id="lxtw"></span></p>
+            <!--
+              SLIDER TINGGI LAMPU (#lxd): jarak tegak lampu ke sensor, 0,2 m sampai 1,5 m, langkah
+              0,05 m, awal 0,5 m. Pada rumus, ini jarak d. #lxdo menampilkan nilainya.
+            -->
+            <label class="lxrow">
+              <span>Tinggi lampu</span>
+              <input type="range" id="lxd" min="0.2" max="1.5" step="0.05" value="0.5">
+              <output id="lxdo"></output>
+            </label>
+            <!--
+              SLIDER GESER SENSOR (#lxh): posisi sensor kiri-kanan, -0,6 m sampai +0,6 m, langkah
+              0,01 m, awal 0 (tepat di tengah). Sama dengan menyeret sensor di gambar adegan.
+              #lxho menampilkan nilainya.
+            -->
+            <label class="lxrow">
+              <span>Geser sensor</span>
+              <input type="range" id="lxh" min="-0.6" max="0.6" step="0.01" value="0">
+              <output id="lxho"></output>
+            </label>
+            <!-- #lxpre: tombol preset susunan lampu (mis. Semua mati, 1 LED 9 W, 4 LED 9 W, Campuran), dibuat JS. -->
+            <div class="lxpre" id="lxpre"></div>
+            <!--
+              #lxth: penjelasan nilai teoritis dan asumsi model. Rumus yang dipakai:
+              E = jumlah dari (Φ / 4π) · cosθ / r², artinya lampu dianggap sumber titik yang
+              memancar ke segala arah, sensor menghadap ke atas, tanpa pantulan ruangan.
+              Efikasi cahaya: LED 90, CFL 55, pijar 12 lumen per watt. Teks diisi JS.
+            -->
+            <details><summary>Nilai teoritis dan asumsi</summary><p id="lxth"></p></details>
+          </div>
+          <!-- KOLOM KANAN: gambar alat dan keterangan tombolnya. -->
+          <div class="lxr">
+            <!--
+              GAMBAR ALAT UNI-T UT383 BT (SVG 300x480). Saat lampu latar (backlight) menyala, luxmeter.js
+              menambahkan kelas "bl" pada elemen svg ini. JS: luxmeter.js
+            -->
+            <svg id="lx-svg" viewBox="0 0 300 480" role="group" aria-label="Luxmeter UNI-T UT383 BT (Mini Light Meter)">
+
+              <!--
+                DEFINISI (defs): gradien warna untuk efek 3D: lx-dome (kubah sensor), lx-red (bodi merah),
+                lx-neck (leher logam), lx-btn (tombol), serta lx-lcd dan lx-lcdbl (hijau layar normal dan
+                hijau terang saat backlight). Dua yang terakhir tidak dipanggil di HTML maupun JS, jadi
+                kemungkinan dirujuk dari CSS (css/features/luxmeter.css).
+              -->
+              <defs>
+                <radialGradient id="lx-dome" cx=".4" cy=".35" r=".7">
+                  <stop offset="0" stop-color="#fff"/>
+                  <stop offset=".7" stop-color="#e9e9e4"/>
+                  <stop offset="1" stop-color="#b3b3ac"/>
+                </radialGradient>
+                <linearGradient id="lx-red" x1="0" x2="1">
+                  <stop offset="0" stop-color="#a30e0a"/>
+                  <stop offset=".25" stop-color="#e8261e"/>
+                  <stop offset=".6" stop-color="#d31b14"/>
+                  <stop offset="1" stop-color="#930b07"/>
+                </linearGradient>
+                <linearGradient id="lx-neck" x1="0" x2="1">
+                  <stop offset="0" stop-color="#7d8389"/>
+                  <stop offset=".4" stop-color="#f3f5f6"/>
+                  <stop offset="1" stop-color="#6c7278"/>
+                </linearGradient>
+                <linearGradient id="lx-lcd" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#cfd6ca"/>
+                  <stop offset="1" stop-color="#b8c1b2"/>
+                </linearGradient>
+                <linearGradient id="lx-lcdbl" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#9af2d6"/>
+                  <stop offset="1" stop-color="#62d8b4"/>
+                </linearGradient>
+                <linearGradient id="lx-btn" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#4b4e53"/>
+                  <stop offset="1" stop-color="#1f2124"/>
+                </linearGradient>
+              </defs>
+
+              <!-- KEPALA SENSOR: kubah putih di bagian atas, tempat cahaya diterima. -->
+              <ellipse cx="150" cy="62" rx="62" ry="59" fill="#1b1b1d"/>
+              <ellipse cx="150" cy="58" rx="58" ry="54" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+              <circle cx="150" cy="62" r="39" fill="url(#lx-dome)" stroke="#8f8f88"/>
+              <ellipse cx="139" cy="48" rx="12" ry="7" fill="#fff" opacity=".6"/>
+
+              <!-- Leher logam penghubung kepala sensor ke bodi. -->
+              <rect x="138" y="118" width="24" height="28" fill="url(#lx-neck)"/>
+
+              <!-- BODI MERAH: satu path dengan kurva bezier (huruf C dan Q pada atribut d). -->
+              <path d="M112 144Q150 128 188 144C214 164 228 232 226 300L226 418Q226 466 178 466L122 466Q74 466 74 418L74 300C72 232 86 164 112 144Z" fill="url(#lx-red)" stroke="#7a0a06" stroke-width="1.5"/>
+
+              <!-- Merek UNI-T dan tipe UT383 BT. -->
+              <rect x="100" y="186" width="52" height="18" rx="3" fill="#17181a"/>
+              <text x="126" y="199" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="12" fill="#fff">UNI-T</text>
+              <text x="160" y="199" font-family="Arial,sans-serif" font-weight="800" font-style="italic" font-size="9" fill="#1a1a1a">UT383 BT</text>
+              <rect x="88" y="210" width="124" height="88" rx="8" fill="#17181a"/>
+
+              <!--
+                LAYAR LCD. #lx-bg adalah latar layar; warnanya dari CSS dan berubah saat kelas "bl" aktif.
+              -->
+              <rect id="lx-bg" x="94" y="216" width="112" height="76" rx="4"/>
+              <rect x="94" y="216" width="112" height="24" rx="4" fill="#fff" opacity=".07"/>
+
+              <!--
+                INDIKATOR LCD: HOLD, MAX, MIN, Bluetooth (lx-bt), baterai (lx-batt), huruf "k" (kilo, lx-k),
+                dan satuan (lx-u: Lux atau FC). Semua selalu ada di HTML; luxmeter.js hanya mengubah atribut
+                visibility (visible / hidden) sesuai keadaan alat. JS: luxmeter.js
+              -->
+              <g class="lxi" font-size="8">
+                <text id="lx-hold" x="150" y="229" text-anchor="middle">HOLD</text>
+                <text id="lx-max" x="113" y="229">MAX</text>
+                <text id="lx-min" x="113" y="238">MIN</text>
+                <path id="lx-bt" d="M99 226l7 6-3.5 3V222l3.5 3-7 6" fill="none" stroke="#151a15" stroke-width="1.3"/>
+                <g id="lx-batt">
+                  <rect x="187" y="222" width="12" height="6" fill="none" stroke="#151a15"/>
+                  <rect x="199" y="223.5" width="1.5" height="3"/>
+                  <rect x="188.5" y="223.5" width="8" height="3"/>
+                </g>
+                <text id="lx-k" x="190" y="262" font-size="9">k</text>
+                <text id="lx-u" x="204" y="284" text-anchor="end" font-size="10">Lux</text>
+              </g>
+
+              <!--
+                #lx-dig: 4 digit tujuh-segmen, KOSONG di HTML. luxmeter.js membuat 7 polygon (segmen a sampai g)
+                plus titik desimal untuk tiap digit, lalu menyalakan segmen sesuai angka (tabel SEG).
+                skewX(-6) memiringkan angka seperti LCD asli. JS: luxmeter.js
+              -->
+              <g id="lx-dig" transform="translate(104 246) skewX(-6)"></g>
+              <text x="150" y="318" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="11" fill="#1a1a1a">Mini Light Meter</text>
+
+              <!--
+                EMPAT TOMBOL (role="button", tabindex="0", aria-label: bisa dipakai dengan keyboard).
+                Logika tekan singkat dan tekan lama ada di luxmeter.js.
+              -->
+              <!-- ON/OFF: nyalakan atau matikan alat. -->
+              <g class="lxb" id="lx-pw" role="button" tabindex="0" aria-label="Tombol ON/OFF">
+                <rect x="86" y="330" width="56" height="36" rx="14" fill="url(#lx-btn)" stroke="#0c0c0d"/>
+                <path d="M109.05 340.05A7 7 0 1 0 118.95 340.05M114 337.5V345" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+                <text x="114" y="361" class="bt" style="font-size:7.5px">ON/OFF</text>
+              </g>
+
+              <!-- LUX/FC: ganti satuan (1 fc = 10,7639 lux). -->
+              <g class="lxb" id="lx-un" role="button" tabindex="0" aria-label="Tombol LUX / FC (ganti satuan)">
+                <rect x="158" y="330" width="56" height="36" rx="14" fill="url(#lx-btn)" stroke="#0c0c0d"/>
+                <text x="186" y="345" class="bt">LUX</text>
+                <text x="186" y="358" class="bt">FC</text>
+              </g>
+
+              <!-- MAX/MIN: tekan singkat berganti MAX, MIN, normal; tekan lama = kembali normal. -->
+              <g class="lxb" id="lx-mm" role="button" tabindex="0" aria-label="Tombol MAX / MIN">
+                <rect x="86" y="374" width="56" height="36" rx="14" fill="url(#lx-btn)" stroke="#0c0c0d"/>
+                <text x="114" y="389" class="bt">MAX</text>
+                <text x="114" y="402" class="bt">MIN</text>
+              </g>
+
+              <!-- HOLD/BL: tekan singkat = tahan angka (HOLD); tekan lama = lampu latar (backlight). -->
+              <g class="lxb" id="lx-hd" role="button" tabindex="0" aria-label="Tombol HOLD / BL (tahan 1 detik untuk lampu latar)">
+                <rect x="158" y="374" width="56" height="36" rx="14" fill="url(#lx-btn)" stroke="#0c0c0d"/>
+                <text x="186" y="389" class="bt">HOLD</text>
+                <text x="186" y="402" class="bt">BL</text>
+              </g>
+
+              <!-- Tanda CE dan FCC (hiasan). -->
+              <text x="150" y="438" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="18" fill="#111">CE</text>
+              <text x="150" y="456" text-anchor="middle" font-family="Arial,sans-serif" font-size="5.5" fill="#111">Contains FCC ID: NBHLSD-BTL</text>
+            </svg>
+            <!--
+              Keterangan fungsi tombol. Catatan: pada luxmeter.js, ambang "tekan lama" adalah
+              750 milidetik; teks "1 dtk" di bawah (dan di aria-label tombol HOLD/BL) adalah
+              pembulatan untuk pembaca.
+            -->
+            <ul class="lxleg">
+              <li><b>ON/OFF</b>: nyalakan atau matikan alat</li>
+              <li><b>LUX/FC</b>: ganti satuan (1 fc = 10,76 lux)</li>
+              <li><b>MAX/MIN</b>: tekan berulang: MAX, MIN, normal (tahan 1 dtk = keluar)</li>
+              <li><b>HOLD/BL</b>: tekan = tahan angka; tahan 1 dtk = lampu latar</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!--
+    ==================== SKRIP (di akhir body, URUTAN PENTING) ====================
+    1. three.js r128 (dari CDN) harus pertama: ia membuat objek global THREE yang langsung
+       dipakai baris pertama simulator.js. Versi dikunci (r128) agar perilaku tidak berubah.
+    2. simulator.js : alat 1 sampai 6.
+    3. megger.js    : alat 7 (mendefinisikan openMegger yang dipanggil kartu di simulator.js).
+    4. luxmeter.js  : alat 8 (mendefinisikan openLux).
+    5. view-switcher.js : tombol pilih tampilan HP/Laptop, paling akhir.
+    openMegger dan openLux baru dipanggil saat kartu diklik, jadi aman walaupun
+    didefinisikan oleh skrip yang dimuat setelah simulator.js.
+  -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="js/simulator.js"></script>
+  <script src="js/megger.js"></script>
+  <script src="js/luxmeter.js"></script>
+  <script src="js/view-switcher.js"></script>
+</body>
+</html>
